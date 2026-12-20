@@ -25,8 +25,8 @@ different groups of transactions.
 ## Business motivation
 
 The two possible errors have very different prices. Under the base assumptions of the study,
-investigating a legitimate payment costs EUR 12.50 (EUR 2.50 analyst time and EUR 10 customer
-friction), whereas missing a EUR 100 fraud costs EUR 100. If the model's probabilities are
+investigating a legitimate payment costs EUR 12.50 (EUR 2.50 analyst time, a literature-informed
+assumption, and EUR 10 customer friction, an illustrative scenario assumption), whereas missing a EUR 100 fraud costs EUR 100. If the model's probabilities are
 reliable, investigating such a payment pays off once its chance of fraud exceeds about 11% —
 far below the 0.5 threshold that is often left as a software default. Changing the decision
 policy does not require retraining the model, so a better policy may add value to a model that
@@ -48,7 +48,7 @@ investigation and customer friction?
 **Financial impact (Q1).** On 113,923 later transactions (132 frauds), and without retraining,
 a threshold derived directly from the costs lowered estimated cost against the 0.5 default by
 **34%** for logistic regression and **25%** for a random forest; for gradient boosting the
-change was negligible (1%). Models that ranked frauds equally well (PR-AUC 0.75 for both the
+change was negligible (1%). Models with comparable ranking performance (PR-AUC 0.75 for both the
 random forest and gradient boosting) differed in estimated cost at the default threshold
 (EUR 10,363 vs EUR 7,900).
 
@@ -99,9 +99,9 @@ alerts under limited capacity, and what to measure before and after adoption.
   threshold; transaction-value rule on raw and calibrated scores; cost-derived threshold
   (Elkan's cost-matrix threshold with the average fraud amount).
 - **Cost model.** A missed fraud costs its amount; a false alarm costs review plus customer
-  friction; a flagged fraud costs the review. Review cost (EUR 2.50) follows the literature;
-  friction (EUR 10), the fraud-loss multiplier and investigation effectiveness are explicit
-  scenario assumptions.
+  friction; a flagged fraud costs the review. Review cost (EUR 2.50) is a literature-informed
+  assumption, not a measured cost; friction (EUR 10) is an illustrative scenario assumption; the
+  fraud-loss multiplier and investigation effectiveness are further scenario assumptions.
 - **Reliability checks.** Paired bootstrap uncertainty ranges; sign-flip permutation tests with
   Holm adjustment and a moving-block bootstrap (exploratory, plan in
   [`docs/analysis_plan.md`](docs/analysis_plan.md)); validation resampling of threshold choice;
@@ -205,6 +205,15 @@ shasum -a 256 results/predictions.npz
 Steps 2–5 reproduce all files exactly from these scores. Retraining (`make train`) overwrites
 them: random-forest probabilities were not bit-identical between two training runs on the same
 machine, so retraining can change reported figures slightly.
+
+**Reproduction check (20 December 2026).** The procedure above was run on a fresh clone of this
+repository (commit `d839fd8`) in a new virtual environment created by `make setup` (macOS,
+Python 3.13.7, pinned packages), with the dataset verified by its checksum. `make test` passed
+(18 tests) and `make all` regenerated `results/report_values.json`, `report/report.tex`,
+`results/supplementary_tables.md` and every CSV and JSON result file byte-for-byte identical to
+the committed versions; the regenerated PDFs (paper, supplementary tables, figures) had identical
+text and rendering and differed only in their embedded creation dates. Retraining (step 1) was not
+part of this check.
 
 If the package is also installed elsewhere on the machine, check that this copy is used:
 
