@@ -1,0 +1,4 @@
+model,chosen_per_fold,test_total_eur,oracle_best_policy,oracle_best_eur,default_eur,elkan_eur
+lr,bayes_cal;cost;bayes_cal;bayes_cal,10772.6600,bayes_cal,7806.8400,13168.7400,8683.9800
+rf,bayes_cal;cost;cost;f1,8234.3900,theory_cal,7819.5200,10362.6100,7819.5200
+gb,bayes_raw;bayes_raw;cost;cost,7729.9400,bayes_raw,7531.0600,7900.0200,7849.9100

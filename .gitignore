@@ -1,0 +1,25 @@
+# dataset: download separately (see data/README.md); never commit
+data/*
+!data/README.md
+*.csv.zip
+
+# environments and caches
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.DS_Store
+~$*
+
+# LaTeX and document build by-products
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.log
+*.out
+*.synctex.gz
+report/Supplementary_Tables.docx
+report/Amaan_Shaikh_Fraud_Detection_Report.docx

@@ -1,0 +1,153 @@
+{
+  "predictions_sha256": "24706211aefbc11f754af7a1738e6da3c10d0fc1a1ceac55ca0c5cf78c1888bf",
+  "no_model_eur": 19960.35,
+  "zero_score_mechanism": {
+    "lr": {
+      "share_test_scores_exactly_zero": 0.0,
+      "bayes_cal_false_alarms": 74,
+      "bayes_cal_false_alarms_with_raw_p_zero": 0,
+      "median_amount_of_those": null,
+      "platt_value_at_raw_zero_per_fold": [
+        6.627401975438006e-06,
+        2.0715065989709925e-07,
+        8.612032442608139e-08,
+        1.6791156296216816e-08
+      ],
+      "break_even_amount_at_that_value_per_fold": [
+        1886098.6208934644,
+        60342544.57457531,
+        145145750.6935628,
+        744439490.1442726
+      ]
+    },
+    "rf": {
+      "share_test_scores_exactly_zero": 0.8489506069889311,
+      "bayes_cal_false_alarms": 184,
+      "bayes_cal_false_alarms_with_raw_p_zero": 0,
+      "median_amount_of_those": null,
+      "platt_value_at_raw_zero_per_fold": [
+        2.6774483209409428e-08,
+        2.2001304154600664e-07,
+        2.3049833303300577e-07,
+        1.882506607450393e-06
+      ],
+      "break_even_amount_at_that_value_per_fold": [
+        466862409.0515502,
+        56814803.84996053,
+        54230317.11568498,
+        6640072.935448286
+      ]
+    },
+    "gb": {
+      "share_test_scores_exactly_zero": 0.0,
+      "bayes_cal_false_alarms": 73,
+      "bayes_cal_false_alarms_with_raw_p_zero": 0,
+      "median_amount_of_those": null,
+      "platt_value_at_raw_zero_per_fold": [
+        0.00011770288158290003,
+        6.913449108343651e-05,
+        6.196797262280152e-05,
+        6.118992868637036e-05
+      ],
+      "break_even_amount_at_that_value_per_fold": [
+        106189.60898065227,
+        180797.0010223131,
+        201707.1043514266,
+        204271.983462816
+      ]
+    }
+  },
+  "break_even": {
+    "lr": {
+      "default": {
+        "tp": 68,
+        "fp": 23,
+        "fn": 64,
+        "alerts": 91,
+        "missed_eur": 12711.24,
+        "review_eur": 227.5,
+        "friction_eur": 230.0,
+        "total_eur": 13168.74,
+        "caught_value_eur": 7249.11
+      },
+      "elkan": {
+        "tp": 98,
+        "fp": 69,
+        "fn": 34,
+        "alerts": 167,
+        "missed_eur": 7576.479999999999,
+        "review_eur": 417.5,
+        "friction_eur": 690.0,
+        "total_eur": 8683.98,
+        "caught_value_eur": 12383.869999999999
+      },
+      "break_even_friction_eur": 107.49478260869567
+    },
+    "rf": {
+      "default": {
+        "tp": 88,
+        "fp": 9,
+        "fn": 44,
+        "alerts": 97,
+        "missed_eur": 10030.11,
+        "review_eur": 242.5,
+        "friction_eur": 90.0,
+        "total_eur": 10362.61,
+        "caught_value_eur": 9930.24
+      },
+      "elkan": {
+        "tp": 103,
+        "fp": 52,
+        "fn": 29,
+        "alerts": 155,
+        "missed_eur": 6912.0199999999995,
+        "review_eur": 387.5,
+        "friction_eur": 520.0,
+        "total_eur": 7819.5199999999995,
+        "caught_value_eur": 13048.33
+      },
+      "break_even_friction_eur": 69.14162790697677
+    },
+    "gb": {
+      "default": {
+        "tp": 97,
+        "fp": 14,
+        "fn": 35,
+        "alerts": 111,
+        "missed_eur": 7482.5199999999995,
+        "review_eur": 277.5,
+        "friction_eur": 140.0,
+        "total_eur": 7900.0199999999995,
+        "caught_value_eur": 12477.83
+      },
+      "elkan": {
+        "tp": 101,
+        "fp": 39,
+        "fn": 31,
+        "alerts": 140,
+        "missed_eur": 7109.91,
+        "review_eur": 350.0,
+        "friction_eur": 390.0,
+        "total_eur": 7849.91,
+        "caught_value_eur": 12850.439999999999
+      },
+      "break_even_friction_eur": 12.004399999999986
+    }
+  },
+  "dataset": {
+    "test_rows": 113923,
+    "test_frauds": 132,
+    "mean_train_fraud_amount": [
+      117.05453531598512,
+      111.57672222222222,
+      118.64945312499998,
+      125.65637889688252
+    ],
+    "train_fraud_rate": [
+      0.0018890051473634685,
+      0.0021066922590763323,
+      0.0019261250777472363,
+      0.001830191577607584
+    ]
+  }
+}

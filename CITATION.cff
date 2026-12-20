@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this code or its results, please cite it as below."
+type: software
+title: "Decision Thresholds and Estimated Business Cost in Credit-Card Fraud Detection"
+abstract: >-
+  Code, results and supplementary tables for an MSc research paper that evaluates how
+  decision thresholds and decision policies for credit-card fraud models change estimated
+  business cost, investigation workload and stakeholder outcomes, using the public ULB
+  credit-card fraud dataset.
+authors:
+  - family-names: Shaikh
+    given-names: Amaan
+    affiliation: "Berliner Hochschule für Technik (BHT), Berlin, Germany"
+version: 1.0.0
+date-released: "2026-12-20"
+license: MIT
+repository-code: "https://github.com/Amaan6674/fraud-detection-business-value"
+url: "https://github.com/Amaan6674/fraud-detection-business-value"
+keywords:
+  - credit-card fraud detection
+  - decision thresholds
+  - business value
+  - cost-sensitive decisions
+  - investigation capacity
+  - responsible AI
+references:
+  - type: dataset
+    title: "Credit Card Fraud Detection (Version 3)"
+    authors:
+      - name: "Machine Learning Group - ULB"
+    year: 2018
+    url: "https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud"
+    license: ODbL-1.0

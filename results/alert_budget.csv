@@ -1,0 +1,7 @@
+capacity,ranking,alerts,tp,caught_value_eur,total_eur
+0.2500,probability,43,42,4831.0900,15246.7600
+0.2500,expected_loss,43,21,10440.9100,9846.9400
+0.5000,probability,86,73,8930.4600,11374.8900
+0.5000,expected_loss,86,37,12622.6000,8042.7500
+1.0000,probability,175,102,13047.3300,8080.5200
+1.0000,expected_loss,175,41,12821.0000,8916.8500

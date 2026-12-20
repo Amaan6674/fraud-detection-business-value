@@ -1,0 +1,428 @@
+\documentclass[conference,a4paper]{IEEEtran}
+% Every number and table placeholder (double braces) is filled from results/ by scripts/04_render_report.py.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{url}
+\usepackage[hidelinks,pdftitle={Decision Thresholds and Estimated Business Cost in Credit-Card Fraud Detection},pdfauthor={Amaan Shaikh},pdfsubject={Business Value and Responsibility in Data Science, Berliner Hochschule f\"ur Technik (BHT)},pdfkeywords={credit-card fraud detection, decision thresholds, cost-sensitive learning, business value, probability calibration, responsible AI}]{hyperref}
+\renewcommand{\cellalign}{bl}
+\newcommand{\tstar}{$t^{*}$}
+\setcounter{dbltopnumber}{2}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\title{Decision Thresholds and Estimated Business Cost\\in Credit-Card Fraud Detection}
+
+\author{\IEEEauthorblockN{Amaan Shaikh}
+\IEEEauthorblockA{M.Sc. Data Science, Berliner Hochschule f\"ur Technik (BHT), Berlin, Germany\\
+Project report, Business Value and Responsibility in Data Science}}
+
+\maketitle
+
+\begin{abstract}
+Fraud-detection models are judged by how well they rank risky payments, yet in operational fraud detection their financial value depends on how those predictions are translated into investigation decisions. Each decision weighs a possible fraud loss against review cost and inconvenience to legitimate customers. This paper asks how the decision threshold, the risk level above which a payment is investigated, affects estimated business cost. For three fraud models, six decision policies were set on earlier card transactions and compared on {{test_rows}} later ones ({{test_frauds}} frauds) under a range of cost assumptions. Without retraining, a threshold derived from the costs lowered estimated cost by {{sav_lr_theory_cal}} and {{sav_rf_theory_cal}} for two models, while the third changed little. These reductions are promising but uncertain: they were not statistically established after accounting for multiple comparisons, thresholds tuned on few recent frauds were unstable, and no policy was best under every assumption. With limited investigation capacity, prioritising alerts by expected loss rather than risk score lowered estimated cost by {{cap_sav_min}}--{{cap_sav_max}} (not tested for significance). Lower total cost did not benefit every stakeholder: one policy concentrated false alarms on high-value legitimate payments and flagged few small frauds, and flagging more of them had a measurable cost. All figures are estimates from two days of 2013 data and assumed costs, not realised savings. The contribution is an evaluation and decision framework for balancing fraud losses, investigation costs, customer friction and limited analyst capacity.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Credit-card fraud detection, decision thresholds, business value, investigation capacity, cost-sensitive decisions, responsible AI.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Card issuers score every payment with a statistical model that estimates its risk of fraud. The score is a prediction; the business result depends on a separate decision, namely which payments are investigated or held and which pass. In operational fraud detection, the financial value of a prediction depends on how it is translated into an investigation decision. Three steps must therefore be distinguished: \emph{predicting} fraud, \emph{deciding} whether to investigate, and \emph{creating value} through the costs that decision avoids or incurs. Organisations invest in the first step, yet the decision threshold is often left at the software default of 0.5 or tuned to a statistical measure such as F1, which balances the proportion of frauds detected against the proportion of alerts that are genuine frauds; neither choice accounts for what each error costs.
+
+The two errors have very different prices. Under the base assumptions of this study, investigating a legitimate payment costs EUR {{ex_fp}} (EUR {{ex_review}} of analyst time and EUR {{ex_friction}} of customer friction), whereas missing a EUR {{ex_amount}} fraud costs the full EUR {{ex_amount}}, about {{ex_ratio}} times as much. If the model's probabilities are reliable, investigating such a payment therefore pays off once its chance of being fraudulent exceeds about {{ex_t}}, far below 0.5. Both errors matter in aggregate: global card fraud losses were USD 33.41 billion in 2024~\cite{nilson2025}, and e-commerce merchants lose an estimated 1.51\% of annual sales to false declines, against weighted average gross fraud of 31.2 basis points~\cite{datos2024}. A fraud-risk manager must balance fraud losses, the cost of investigating alerts, a limited number of analysts, friction for legitimate customers and the interests of the other parties who carry these costs.
+
+Because the decision policy can be changed without retraining the model, a better policy may add value to a model that is already in use; whether it does, and at what implementation cost, is an empirical and organisational question. The organisational costs of individual decisions, however, are rarely observed. This study therefore estimates cost from observed transaction amounts and explicitly stated assumptions, and tests how far its conclusions depend on them. I study threshold selection because I want to find out how much the threshold choice changes estimated business cost and how robust that choice is when the costs are uncertain, in order to help readers understand why a model that is ``best'' by AUC or F1 does not automatically operate at the point that creates the most business value. (AUC measures how well a model ranks frauds above legitimate payments.)
+
+\textbf{Research question.} How does decision-threshold selection affect estimated business cost in credit-card fraud detection under literature-informed and explicitly assumed cost parameters for fraud losses, investigation and customer friction? Three sub-questions structure the analysis: (Q1) how much does cost-based threshold selection improve estimated cost compared with conventional rules; (Q2) how reliably can a cost-effective threshold be selected when labelled frauds are scarce; and (Q3) how sensitive are the findings to the uncertain costs? The contribution is an out-of-time evaluation and decision framework, not a new algorithm.
+
+\section{Related Work: What Is Known and What Is Not}
+
+\subsection{Why Predictive Performance Is Not Economic Value}
+Elkan~\cite{elkan2001} showed that, when a model's probabilities are accurate, the cost-minimising decision is the one with the lower expected cost, which gives one threshold that follows from the costs. In fraud, the cost of a miss depends on the amount, so each payment has its own break-even risk. Correa Bahnsen et al.~\cite{correabahnsen2013} applied this idea to 750,000 transactions from a European card processor; their cost-based decisions improved cost by up to 23\% over the compared methods, and H\"oppner et al.~\cite{hoppner2022} derive the per-transaction threshold as the fixed investigation cost divided by the amount. C-Rella et al.~\cite{crella2024} let both the estimated risk and the amount shape the decision and report consistent improvements on two real datasets, but they search their decision region on labelled data rather than derive it from the costs. Vanderschueren et al.~\cite{vanderschueren2022} found across several real datasets that changing the decision rule after training was generally more effective than training models on costs, which motivates this study's focus on the decision rule. Industrial evidence points the same way: on 1.852 million held-out BBVA transactions, a new model with its threshold set for a fixed detection rate had a higher amount-based cost than the existing system (EUR 678,283 vs 444,560), and re-tuning the threshold on probability $\times$ amount lowered cost to EUR 255,066~\cite{wedge2017}.
+
+\subsection{Why Losses and Unnecessary Investigations Belong Together}
+Studies that price decisions usually charge one fixed administrative cost per alert; Correa Bahnsen et al.~\cite{correabahnsen2013} assumed EUR 2.50 (varied from 1 to 5), without measuring it. The customer side is documented only in parts: in a US survey, 32\% of declined cardholders stopped and 26\% reduced shopping with the merchant~\cite{javelin2015}, and false declines cost merchants more than gross fraud~\cite{datos2024}. No peer-reviewed measurement of the full cost of a false alarm was found, so it has to be treated as an explicit, uncertain assumption.
+
+\subsection{Why Fraud Probabilities May Become Unreliable}
+Cost-based rules treat model outputs as probabilities, so these must be trustworthy. Undersampling, a common remedy for rare frauds, distorts them~\cite{dalpozzolo2015}. A simple rescaling of scores on recent data (Platt scaling) worked better than the more flexible isotonic regression when that data was small~\cite{niculescu2005}, and Van Calster et al.~\cite{vancalster2019} warn that poorly calibrated predictions can mislead decisions. Thresholds chosen by minimising cost on past data ``may not generalize well''~\cite{sheng2006}, a concern that grows when few frauds are available to learn from.
+
+\subsection{Why Investigation Capacity Matters}
+Analysts can check only a limited number of alerts, assumed to be about 100 cards per day by Dal Pozzolo et al.~\cite{dalpozzolo2018}, and allocating that capacity is itself an optimisation problem~\cite{vanderschueren2024}. Alves et al.~\cite{alves2024} assign alerts to analysts by expected cost under workload limits and report an average 8.4\% cost reduction against baselines, although with simulated analysts.
+
+\subsection{What Remains Unclear}
+Cost-based decisions can lower cost~\cite{correabahnsen2013,hoppner2022,crella2024}, decision rules can matter more than cost-sensitive training~\cite{vanderschueren2022}, and capacity can be allocated by cost~\cite{vanderschueren2024,alves2024}. Less is known about how these findings hold when rules are set on earlier data and judged on later transactions with few labelled frauds, how much a recommendation depends on an unmeasured customer-friction cost (in~\cite{correabahnsen2013,hoppner2022} a false alarm costs the same as a true alert), and who bears the errors that a cost-minimising rule redistributes. This paper examines these questions on public data with established methods; it does not claim new methods or that the questions are new.
+
+\section{Methodology}
+
+\subsection{Data and Evaluation Design}
+The literature was selected for its relevance to cost-based decisions, reliable probabilities, threshold choice and investigation capacity, supplemented by searches on 14 and 19 December 2026; every cited figure was checked against its source, and industry reports supply only loss and cost figures (Appendix~\ref{app:method}). The data are the public ULB \emph{Credit Card Fraud Detection} dataset~\cite{ulb2018,dalpozzolo2015}: {{n_rows}} card payments by European cardholders over two days in September 2013, of which {{n_frauds}} ({{fraud_rate}}) are fraudulent. Apart from time and amount (EUR), the features are anonymised. To mimic deployment, each policy is set on earlier transactions and judged on later ones (Table~\ref{tab:design}): in each of four rolling windows, models learn from all earlier data, the most recent 10\% before the test window is used to set thresholds and adjust probabilities, and the following test window measures the result. The recent windows hold only {{val_frauds_min}}--{{val_frauds_max}} frauds each. Three standard models are compared: logistic regression (LR), a simple and transparent statistical model; a random forest (RF), which combines many decision trees; and gradient boosting (GB), which builds trees that correct earlier errors. Because they range from simple to flexible, they show whether the findings depend on the type of model. Their settings were fixed in advance, not tuned (details in Appendix~\ref{app:config}).
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{Evaluation windows (percentages of the time-ordered data). Each model learns from the training period, policies are set on the validation period, and results are measured on the later test period.}
+\label{tab:design}
+\setlength{\tabcolsep}{2pt}
+{{table:design}}
+\end{table}
+
+\subsection{How Each Decision Is Priced}
+Every payment ends in one of four outcomes. A missed fraud costs its amount; a false alarm costs the review plus customer friction; a caught fraud costs the review; a legitimate payment that passes costs nothing. Investigating a payment is therefore worthwhile when
+\begin{equation}
+\text{risk} \times \text{amount} \;>\; \text{review cost} + (1-\text{risk}) \times \text{friction cost},
+\label{eq:nb}
+\end{equation}
+where \emph{risk} is the model's probability that the payment is fraudulent. The left side is the loss that the investigation is expected to prevent; the right side is the cost of investigating plus the friction cost that is incurred if the payment proves legitimate. The worked example in the introduction applies this rule to a EUR {{ex_amount}} payment. Table~\ref{tab:status} shows which inputs are observed and which are assumed. Two further scenario parameters are 1 in the base case: the \emph{fraud-loss multiplier}, the cost of a missed fraud as a multiple of its amount (below 1 if part of the loss is recovered, above 1 if handling costs add to it), and the share of a flagged fraud that the investigation actually prevents. The formal version is in Appendix~\ref{app:method}. The total is a simplified decision cost, not the profit-and-loss account of a bank, and its parts fall on different parties (Section~\ref{sec:value}).
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Which quantities are observed and which are assumed. Not observed in any source used here: losses after recovery, fraud actually prevented by an alert, customer attrition and organisational savings.}
+\label{tab:status}
+\begin{tabular}{L{3.9cm}rrL{2.7cm}L{6.4cm}}
+\toprule
+Quantity & Base & Range tested & Status & Source and main limitation \\
+\midrule
+Fraud labels, amounts, timestamps & --- & --- & Observed & Dataset as recorded \\
+Alerts, false alarms, missed frauds, cost & --- & --- & Calculated per policy & From model scores, labels, amounts and the assumptions below \\
+Review cost per alert & EUR 2.50 & 1--10 & Literature assumption & Assumed (not measured) by Correa Bahnsen et al.~\cite{correabahnsen2013}, varied 1--5 \\
+Customer friction per false alarm & EUR 10 & 0--50 & Scenario (illustrative) & Probability that the customer is affected $\times$ its incremental cost (handling, lost sale or interchange, attrition). Sources show parts, not their sum: 32\% of declined US cardholders stopped shopping with the merchant~\cite{javelin2015}; lost interchange $\approx$ EUR {{wedge_fp_anchor}} per false decline at the mean legitimate amount~\cite{wedge2017} \\
+Fraud-loss multiplier & 1.0 & 0.5--3 & Scenario & Cost of a missed fraud as a multiple of its amount; $<1$: recovery; $>1$: handling costs \\
+Share of a flagged fraud prevented & 1.0 & 0.5--1 & Scenario & An alert may not stop the fraud \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Six Decision Policies}
+Every policy is set without test labels, on the earlier windows only. (1)~\emph{Default threshold}: investigate when the model score is at least 0.5. (2)~\emph{F1-tuned threshold}: the threshold that maximised F1 on the most recent window. (3)~\emph{Searched cost threshold}: the threshold with the lowest estimated cost on the most recent window. (4)--(5)~\emph{Transaction-value rule}: applies rule~\eqref{eq:nb} to each payment with its own amount, so large payments are investigated at lower risk; (4) uses unadjusted scores as a reference, (5) adjusted scores. (6)~\emph{Cost-derived threshold}: one threshold for all payments, obtained from rule~\eqref{eq:nb} with the average fraud amount of the training data (EUR {{abar_min}}--{{abar_max}}), which gives thresholds of {{elkan_t_min}}--{{elkan_t_max}}~\cite{elkan2001}. Model scores rank payments but are not necessarily accurate probabilities; policies (5) and (6) therefore use scores rescaled on the most recent window so that, for example, 10\% corresponds to about one fraud in ten (\emph{calibration}). Technical names and formulas are given in Appendix~\ref{app:method}.
+
+\subsection{How Reliability Is Assessed}
+The outcome is total estimated cost on the four test windows, compared with having no model (every fraud missed: EUR {{no_model}}). Five checks examine how far this outcome can be trusted. (a)~\emph{Could a cost difference between two policies have arisen by chance?} Each difference is reported with a 95\% uncertainty range, obtained by repeatedly resampling the test transactions. (b)~\emph{Does examining many comparisons change the conclusions?} Because {{n_comp_family}} policy comparisons are made, some differences would appear by chance alone; a stricter test corrects for this, and a further check allows for transactions that cluster in time. (c)~\emph{Do thresholds remain reliable when few historical frauds are available?} The recent windows are resampled and the thresholds re-selected, to see how much the result depends on which few frauds happened to occur. (d)~\emph{Do the findings change under other business-cost assumptions?} The cost-dependent policies are recalculated for {{n_scen}} combinations of friction cost and fraud-loss multiplier per model, and for other review costs and investigation effectiveness; these are selected assumptions, not estimates of real costs. (e)~\emph{Does limited investigation capacity change the preferred policy?} A fixed budget of alerts per window is imposed. In addition, a \emph{break-even} friction cost shows where a conclusion would reverse. Check (b) and one hybrid policy (Section~\ref{sec:responsibility}) are exploratory: they were added after the main results were known, with their design recorded beforehand (\texttt{docs/analysis\_plan.md}). Numbers of resamples, test procedures and scenario values are given in Appendix~\ref{app:method}.
+
+\section{Results}
+
+\subsection{Why Better Fraud Predictions Do Not Guarantee Lower Cost}
+RF and GB ranked frauds equally well (PR-AUC {{pr_rf}} and {{pr_gb}}; PR-AUC is a measure of how effectively a model ranks fraudulent transactions ahead of legitimate transactions, particularly when fraud is rare, with 1 as the best value), and LR was weaker ({{pr_lr}}). At the default threshold, however, RF cost EUR {{tot_rf_default}} and GB EUR {{tot_gb_default}} (Table~\ref{tab:main}), and the three models were EUR {{spread_default}} apart. Equal prediction quality did not mean equal cost. One reason is that the probabilities themselves were imperfect. The fraud rate changed between adjacent windows by up to a factor of {{prev_shift_max}} (fold 1: {{f1_val_rate}} in the recent window, {{f1_test_rate}} in the test window), so probabilities adjusted on recent data carried forward an outdated fraud rate. Adjusting the scores did not improve every decision: it changed the cost of the cost-derived threshold for RF by EUR {{abl_rf_elkan}} {{abl_rf_elkan_ci}}, but for LR and GB the change could not be distinguished from zero, and for RF large payments appear to have been overestimated (details in Appendix~\ref{app:results}, Table~\ref{tab:calibration}). \emph{Business implication:} a model with the strongest ranking performance is not automatically the cheapest to operate, and probabilities should be checked before they are used as prices.
+
+\subsection{Financial Impact of Changing the Decision Threshold (Q1)}
+Changing only the policy, with the same trained models, changed estimated cost substantially (Table~\ref{tab:main}, Fig.~\ref{fig:breakdown}). For LR and RF, every cost-based policy had lower estimated cost than the default. The cost-derived threshold reduced estimated cost by {{sav_lr_theory_cal}} for LR and {{sav_rf_theory_cal}} for RF, and the transaction-value rule by {{sav_lr_bayes_cal}} for LR. For GB, the default was already close to the cheapest policies ({{sav_gb_theory_cal}}). Fig.~\ref{fig:breakdown} shows where the reductions come from: lower thresholds convert missed-fraud cost into a smaller investigation and friction cost. For RF, the cost-derived threshold caught {{to_rf_tp}} more frauds and raised {{to_rf_fp}} more false alarms than the default; estimated missed-fraud cost fell by EUR {{to_rf_missed}}, investigation and friction cost rose by EUR {{to_rf_rf}}, and total estimated cost fell by EUR {{to_rf_net}} over about {{test_hours}} hours of transactions. Cost stays within 10\% of its minimum for RF thresholds from {{fig1_flat_lo}} to {{fig1_flat_hi}} and rises steeply on either side; 0.5 lies on the steep side (Fig.~\ref{fig:curve}).
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Estimated total cost on the four test windows (EUR; no model = EUR {{no_model}}) and change against the default threshold. Totals are rounded; differences in the text use unrounded costs and may differ by EUR 1.}
+\label{tab:main}
+{{table:main}}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/figure_cost_breakdown.pdf}
+\caption{Where the cost comes from: estimated cost of missed frauds and of investigation and customer friction for each decision policy (base costs, four test windows).}
+\label{fig:breakdown}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{../results/figures/figure1_cost_curve.pdf}
+\caption{Random forest: estimated total cost for every possible single threshold (base costs, four test windows). The shaded band spans the thresholds chosen by cost search on the four recent windows.}
+\label{fig:curve}
+\end{figure}
+
+How much friction can a false alarm cost before the conclusion reverses? Holding both policies' alerts fixed, the cost-derived threshold remains cheaper than the default as long as friction per false alarm is below EUR {{be_rf}} for RF and EUR {{be_lr}} for LR, but only EUR {{be_gb}} for GB, so the GB comparison depends on the illustrative EUR 10 (Table~\ref{tab:breakeven}). The cheapest policies of the three models ended within EUR {{spread_best}} of each other (EUR {{spread_default}} apart at the default), but these were identified on the test windows; choosing a policy per window by its cost on the recent window instead gave EUR {{sel_lr}}, {{sel_rf}} and {{sel_gb}}, worse for LR and RF than always using the cost-derived threshold. \emph{Business implication:} the operating point of an existing model can matter as much as the choice of model, and the benefit depends on what a false alarm really costs.
+
+\subsection{Reliability of the Estimated Cost Reductions (Q2)}
+The estimated reductions are promising but uncertain. Against the default threshold, the cost-derived threshold changed estimated cost by EUR {{bs_lr_el}} for LR (95\% uncertainty range {{bs_lr_el_ci}}), EUR {{bs_rf_el}} for RF ({{bs_rf_el_ci}}) and EUR {{bs_gb_el}} for GB ({{bs_gb_el_ci}}); all comparisons are in Table~\ref{tab:uncertainty} (Appendix~\ref{app:results}). The RF range nearly reaches zero, and its reduction came from two of the four windows, because the RF total depends on relatively few large frauds. Once all {{n_comp_family}} comparisons made in the study are taken into account, neither the LR nor the RF reduction is statistically established; the comparisons that remained significant all showed a policy to be \emph{more} costly (details in Appendix~\ref{app:results}). This does not show that the reductions are absent: with {{test_frauds}} test frauds, the evidence is too limited to confirm them. Allowing for transactions that cluster in time left the same ranges excluding zero, but this check covers only dependence within minutes, not repeated use of the same card.
+
+Thresholds selected using few historical frauds varied substantially, both between windows and when the recent data were resampled (details in Appendix~\ref{app:results}). As a result, the test cost of the searched threshold varied with a standard deviation of EUR {{st_lr_cost_sd}} for LR, against EUR {{st_lr_elkan_sd}} for the cost-derived threshold (RF: {{st_rf_cost_sd}} vs {{st_rf_elkan_sd}}; GB: {{st_gb_cost_sd}} vs {{st_gb_elkan_sd}}; Fig.~\ref{fig:stability} in Appendix~\ref{app:results}), consistent with Sheng and Ling's warning~\cite{sheng2006}. The cost-derived threshold is fixed by the costs and the training data, so only its probability adjustment varies; lower variability is not by itself lower cost. \emph{Business implication:} a threshold re-tuned on a handful of recent frauds can change alert volumes and cost for reasons unrelated to any real change in fraud risk, and a cost reduction estimated on two days of data should be treated as a hypothesis to test, not an established saving.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Robustness over {{n_scen}} cost scenarios $\times$ 3 models. Cost-dependent policies were recalculated in each scenario; the default and F1 thresholds do not depend on costs. Reduction: decrease in estimated cost against the default (median and worst case). Additional cost vs cheapest: how much more a policy cost than the cheapest of the six policies in the same scenario, averaged over scenarios. The scenarios are selected assumptions, not estimated probabilities of success in deployment. Counts, maximum and per-model values in Tables~\ref{tab:robcounts} and~\ref{tab:robregret}.}
+\label{tab:robustness}
+{{table:robustness}}
+\end{table*}
+
+\subsection{Sensitivity to Uncertain Business Costs (Q3)}
+The cost-based policies beat the default in most of the {{n_scen_all}} model--scenario combinations (transaction-value rule {{rob_bayes_cal_beat}}, cost-derived threshold {{rob_theory_cal_beat}}, searched cost threshold {{rob_cost_beat}}; Table~\ref{tab:robustness}). These shares describe the chosen scenarios, not a probability of success in deployment. No policy was cheapest everywhere. To compare policies across scenarios, each policy's \emph{additional cost compared with the cheapest policy} in the same scenario was calculated. The transaction-value rule had the lowest average additional cost ({{rob_bayes_cal_regret}}), driven by LR and GB; for RF the cost-derived threshold had the lowest ({{rob_rf_theory_cal_regret}}) and was cheapest in {{rob_rf_theory_cal_cheapest}} of scenarios. For RF, the cost-derived threshold's reduction stayed at {{rev_elkan_min}}--{{rev_elkan_max}} for review costs from EUR {{rev_lo}} to {{rev_hi}}, and fell from {{eff_rf_100_elkan_sav}} to {{eff_rf_75_elkan_sav}} and {{eff_rf_50_elkan_sav}} when investigations prevented 75\% or 50\% of the flagged fraud. \emph{Business implication:} the right policy depends on the organisation's own costs, above all on what a false alarm costs its customers, which must be measured rather than assumed.
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{Estimated total cost (EUR) with a fixed alert budget per window (share of the cost-derived threshold's alerts on the recent window). Alerts are worked in order of raw score, expected loss (risk $\times$ amount) or expected net benefit (expected loss minus review and friction cost). Bold: cheapest (both if tied); in brackets: alerts used.}
+\label{tab:capacity}
+\setlength{\tabcolsep}{3.5pt}
+{{table:capacity}}
+\end{table}
+
+\subsection{Making Better Use of Limited Investigation Capacity}
+When analysts are scarce, which alerts are worked matters as much as how many are raised. Table~\ref{tab:capacity} fixes the number of alerts per window and compares three orders of work: the raw model score, the expected loss (risk $\times$ amount), and the expected net benefit, which also subtracts review and friction cost and leaves capacity unused when no remaining alert is worth investigating. Both value-based orders were cheaper than ranking by score in {{cap_both_beat}} of {{cap_settings}} settings, and ranking by expected loss lowered estimated total cost by {{cap_sav_min}}--{{cap_sav_max}} at 25\% and 50\% capacity. Between the two, net benefit was cheapest in {{cap_nb_wins}} settings, tied in {{cap_nb_ties}} and lost in {{cap_nb_losses}}, partly because it left capacity unused (at full capacity it used {{cap_lr_100_nb_used}} of {{cap_lr_100_budget}} alerts for LR). The ranking is applied retrospectively within batches of {{window_hours_min}}--{{window_hours_max}} hours, not in real time. \emph{Business implication:} with a fixed team, sending analysts to the alerts with the most money at stake lowered estimated cost in every setting tested, although these differences were not tested for statistical significance.
+
+\section{Discussion}
+
+\subsection{Business Value}\label{sec:value}
+\emph{Value from an existing model.} The results separate predictive from economic performance: models that ranked frauds equally well differed in estimated cost, and the decision policy alone changed estimated cost substantially without retraining (Section~IV-B). A better predictive model is therefore not necessarily a better investment: the weakest model, LR, reached EUR {{tot_lr_bayes_cal}} with the transaction-value rule, close to GB at the default (EUR {{tot_gb_default}}), although that policy was identified on the test windows. A policy change is not free either: it needs recent labelled data, adjusted probabilities where these are used, and agreed cost parameters.
+
+\emph{Where the value originates and who receives it.} The estimated benefit comes from fraud losses avoided, which accrue to issuers, merchants or cardholders depending on liability; it is paid for by the fraud team's workload and by customers and merchants who experience friction (Table~\ref{tab:stakeholders}). In the RF example of Section~IV-B, lower estimated fraud loss was bought with additional investigation and friction cost. An organisation should adopt such a change only if the expected reduction in fraud loss exceeds the added investigation, friction and implementation costs. The break-even friction costs in Section~IV-B cover only fraud, review and friction cost; implementation, integration, monitoring and governance costs were not estimated. Where analysts are scarce, prioritising alerts by expected loss reduced estimated cost under the same investigation budget in the retrospective evaluation (Section~IV-E); actual staffing requirements were not measured.
+
+\emph{When to change the threshold and when to retrain.} A threshold change is the less invasive option to evaluate first when the model ranks frauds adequately but its operating point was set by convention, as for RF here. By the same reasoning, not tested in this study, retraining is indicated when ranking quality itself deteriorates or fraud patterns change. Table~\ref{tab:framework} condenses the results into the decisions a fraud-risk manager faces.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Decision framework derived from the results (estimated costs; no realised savings).}
+\label{tab:framework}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{L{3.0cm}L{5.0cm}L{4.4cm}L{4.4cm}}
+\toprule
+Decision & Evidence in this study & Evaluate when & Measure before adoption \\
+\midrule
+Change the threshold instead of retraining & Equal ranking quality, different cost at 0.5; cost-derived threshold lowered estimated cost by {{sav_lr_theory_cal}} (LR) and {{sav_rf_theory_cal}} (RF), not confirmed after correcting for multiple comparisons & The model ranks frauds adequately but the threshold was set by convention & Review and friction cost, share of fraud actually prevented, implementation and governance cost \\
+One threshold or a transaction-value rule & Value rule cheapest for LR, costlier than search for RF; shifts false alarms to payments of at least EUR 1,000 & Probabilities are reliable where large amounts are flagged & Probability accuracy by amount band; customer impact of high-value false alarms \\
+Prioritise alerts under capacity & Value-based order cheaper than score order in {{cap_both_beat}} of {{cap_settings}} settings & Analyst capacity is the binding constraint & Alerts per analyst, cost per investigation \\
+Re-adjust probabilities and monitor & Fraud rate shifted by up to a factor of {{prev_shift_max}}; adjustment helped the cost-derived threshold only for RF & The fraud rate or amount mix changes & Probability accuracy, alert precision, false alarms by amount band \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\emph{What to measure and monitor.}\label{sec:measure} Three kinds of outcome must be kept apart. \emph{Estimated in this study:} modelled fraud loss, review and friction cost, alerts and false alarms per policy, and their distribution across amount bands. \emph{To be measured before adoption:} the quantities in Table~\ref{tab:framework}, together with fraud loss per EUR 100 of transaction volume, the share of alerts that reach the customer, false-decline, complaint and attrition rates, and the share of flagged frauds actually stopped; these replace the assumed costs. \emph{Key indicators after adoption:} fraud loss, alerts per analyst, alert precision, false-alarm rates by amount band, customer complaints and the fraud rate. A shift in the fraud rate such as the factor of {{prev_shift_max}} observed here should trigger a review of the probabilities and the policy. Estimated cost reductions are not realised savings, and neither is a return on investment: two days of 2013 data cannot be annualised.
+
+\subsection{Responsibility}\label{sec:responsibility}
+Minimising total cost does not guarantee that every stakeholder benefits, and the organisation that sets the threshold may not bear all resulting costs. Issuers and merchants carry fraud and friction losses; for card payments in the EU/EEA, payment service users bore 38\% of fraud losses in 2024~\cite{ebaecb2025}; analysts carry the workload and legitimate customers any friction that reaches them. A transaction-value rule is cheap on aggregate precisely because it concentrates effort where the money is: large payments are investigated at low risk and small frauds are rarely worth an investigation. For LR, it had the lowest estimated cost of all policies (EUR {{tot_lr_bayes_cal}}; cost-derived threshold: EUR {{tot_lr_theory_cal}}), yet it flagged {{band_lr_amt_top_fa}} of the {{band_top_n}} legitimate payments of at least EUR 1,000 ({{band_lr_amt_top_fpr}}; cost-derived threshold: {{band_lr_elkan_top_fa}}) and flagged only {{band_lr_amt_small_tp}} of the {{band_small_frauds}} frauds below EUR 10 (cost-derived threshold: {{band_lr_elkan_small_tp}}; Table~\ref{tab:bands}). For RF, the same rule flagged {{band_amt_top_fa}} of the {{band_top_n}} ({{band_amt_top_fpr}}; default: {{band_dflt_top_fa}}) and {{band_amt_small_tp}} of the small frauds, whereas the cost-derived threshold flagged only {{band_elkan_top_fa}} high-value legitimate payments and flagged {{band_elkan_small_tp}} small frauds at lower estimated cost. Lower total cost can thus mean that customers making large legitimate payments potentially face more interventions, merchants may lose more large sales, and the loss from small frauds falls on whichever party is liable for it. These are transaction-level patterns: the data identify neither customers nor demographic groups and do not show whether a flag led to contact or a block, so neither customer-level harm nor unfair discrimination is established. Likewise, a flagged fraud is not necessarily a prevented fraud: actual prevention and customer outcomes are not observed, and the estimated costs depend on the assumed effectiveness of investigations.
+
+\emph{Exploratory hybrid policy.} To test whether this trade-off can be reduced without tuning on test outcomes, a hybrid policy investigates a payment if either the transaction-value rule or the cost-derived threshold would. It has no adjustable setting, but its design was prompted by the result above, so it is exploratory (Supplementary Table S11). For LR it flagged {{hy_lr_small}} of the {{band_small_frauds}} small frauds at EUR {{hy_lr_extra}} {{hy_lr_extra_ci}} ({{hy_lr_extra_pct}}) more estimated cost than the transaction-value rule, about EUR {{hy_lr_per_small}} per additional small fraud flagged, with alerts rising from {{hy_lr_amt_alerts}} to {{hy_lr_alerts}}, and it kept all {{hy_lr_top}} high-value false alarms. The cost-derived threshold alone flagged the same small frauds with {{hy_lr_elkan_top}} high-value false alarms and {{hy_lr_elkan_alerts}} alerts (cost difference EUR {{hy_lr_vs_elkan}} {{hy_lr_vs_elkan_ci}}), and the same pattern held for RF and GB. The hybrid is therefore not automatically preferable: it flags more low-value fraudulent transactions than the transaction-value rule but adds workload and keeps the burden on large legitimate payments, which a single global threshold avoided here. Flagging additional low-value fraudulent transactions has a measurable estimated cost, EUR {{hy_extra_min}}--{{hy_extra_max}} over the transaction-value rule across models; whether it is worth paying is a policy decision, not an output of the cost model.
+
+Responsible deployment therefore requires explicit ownership, independent validation and ongoing monitoring. Proposed responsibilities, not observed practice: a fraud-risk owner approves the loss and review-cost assumptions; a customer-experience or operations owner validates the friction assumption; an independent model-risk function reviews threshold and probability changes; and operations monitors workload, alert precision, false alarms by amount band and intervention outcomes, at a frequency set by transaction volume, label delay and risk.
+
+\subsection{Limitations}
+(1)~Friction, review cost, fraud-loss multiplier and prevented share are assumptions; the tested ranges are illustrative, not empirically bounded. (2)~Two days of 2013 data with anonymised features; fraud patterns and costs differ today. (3)~Only {{test_frauds}} test frauds, so many ranges are wide. (4)~The uncertainty ranges ignore model-training uncertainty and repeated cards; the time-cluster check covers only dependence within minutes. (5)~No policy uses the same recent window both to adjust probabilities and to choose its threshold, but the choice among policies does. (6)~Decisions are binary (investigate or pass), and capacity ranking is retrospective within windows. (7)~One dataset and models with fixed, untuned settings.
+
+\section{Conclusion}
+
+This study asked how the choice of decision threshold affects the estimated business cost of credit-card fraud detection. The answer is that the threshold matters substantially, but by how much depends on the model. Without retraining, a threshold derived from the costs lowered estimated cost against the conventional 0.5 by {{sav_lr_theory_cal}} for logistic regression and {{sav_rf_theory_cal}} for a random forest, whereas for gradient boosting the change was negligible. These reductions are promising but not statistically established once the number of comparisons is taken into account, and the random forest result rests on relatively few large frauds.
+
+Selecting a cost-effective threshold from recent data proved unreliable when only {{val_frauds_min}}--{{val_frauds_max}} recent frauds were available: thresholds tuned on those windows varied widely and were often more costly on later transactions. A threshold derived directly from the costs varied far less, although lower variability is not by itself lower cost. Under different cost assumptions, cost-based policies beat the default in most scenarios, but the best policy depended on the model, on the quality of its probabilities and on the unmeasured cost of a false alarm; for gradient boosting, the advantage disappeared above about EUR {{be_gb}} per false alarm.
+
+For an organisation, the financial value of a fraud model therefore depends on how its predictions are turned into investigation decisions, and this choice can matter as much as the choice of model. Where analysts are the bottleneck, working alerts in order of expected loss lowered estimated cost in every capacity setting tested, although this was not tested for significance. Lower total cost also shifts burdens between stakeholders: the cheapest policy for one model concentrated false alarms on high-value legitimate payments and flagged few small frauds. The empirical responsibility analysis measured these outcomes across transaction-value groups; monitoring outcomes at customer level is a recommendation for organisational deployment, not something this study measured. Responsible adoption therefore requires deciding whose costs count, monitoring how false alarms and missed frauds are distributed across customers and transaction values, and assigning ownership for independent validation and ongoing monitoring.
+
+The independent contribution of this paper is an empirical evaluation and a practical decision framework for balancing fraud losses, investigation costs, customer friction and limited investigation resources under uncertain costs and scarce fraud labels. Its estimates rest on two days of anonymised 2013 data, one dataset and assumed costs; they are not realised savings, and no policy is recommended universally. An organisation should apply the framework when its threshold was set by convention, its probabilities are reliable, its own review and friction costs can be measured, and a new policy can be compared with the current one on recent data before adoption (Section~\ref{sec:measure}). Future work should measure friction from observed customer behaviour, test the framework on recent data and add step-up authentication as a third action.
+
+\section*{Code and Data Availability}
+{\raggedright The code, saved model scores, result files and Supplementary Tables S1--S11 are available at \url{https://github.com/Amaan6674/fraud-detection-business-value}. Release v1.0.0 corresponds to this paper and reproduces every reported number: \url{https://github.com/Amaan6674/fraud-detection-business-value/releases/tag/v1.0.0}. The dataset is not redistributed; it is available from Kaggle under the Open Database License~\cite{ulb2018}, and files derived from it are shared under the same licence. The code is released under the MIT licence.\par}\label{endofmaintext}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\clearpage
+\appendices
+\renewcommand{\thetable}{\thesection\arabic{table}}
+
+\section{Experimental Configuration}\label{app:config}
+\setcounter{table}{0}
+
+\textbf{Dataset.} \emph{Credit Card Fraud Detection}, Machine Learning Group -- ULB, Kaggle, Version 3~\cite{ulb2018}, described in~\cite{dalpozzolo2015}. It has {{n_rows}} rows and {{data_cols}} columns: \texttt{Time} (seconds since the first transaction in the file, spanning {{data_hours}} hours), \texttt{V1}--\texttt{V28} (PCA components supplied by the data owner; the original features are not available), \texttt{Amount} (EUR) and \texttt{Class} (1 = fraud; {{n_frauds}} rows). There are {{data_missing}} missing values. {{data_dups}} rows are exact duplicates of another row ({{data_dup_frauds}} of them frauds); they are kept as recorded, and {{data_dup_cross}} test rows duplicate a row from an earlier training or validation period. {{data_zero_amt}} transactions have an amount of 0.
+
+\textbf{Preprocessing.} Rows are sorted by \texttt{Time} with a stable sort, so rows with equal \texttt{Time} ({{data_time_ties}} rows share a time stamp with an earlier row) keep their file order; fold boundaries are integer positions in this order (Table~\ref{tab:splits}). Features are \texttt{V1}--\texttt{V28} unchanged, $\log(1+\texttt{Amount})$ and $\lfloor \texttt{Time}/3600 \rfloor \bmod 24$. The last feature counts whole hours since the first transaction, modulo 24; because the clock time of the first transaction is not recorded, it is a relative hour, not the hour of day. These transformations act row by row and use no fitted parameters. For LR a \texttt{StandardScaler} is fitted inside the model pipeline on the training rows of each fold only.
+
+\textbf{No leakage of test information.} Per fold, model parameters are fitted on training rows; Platt calibrators, F1 and cost-search thresholds on validation rows; $\bar{A}$ and the training fraud rate on training rows. Test labels are used only to evaluate costs. Capacity budgets come from validation alerts; capacity ranking uses test scores and amounts, not labels.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Rows (0-based positions after sorting) and counts per split; frauds in brackets.}
+\label{tab:splits}
+{{table:app_splits}}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Model configuration. No class weights, no resampling, no hyperparameter search: settings were fixed before the experiments.}
+\label{tab:models}
+\begin{tabular}{lL{5.4cm}L{7.6cm}r}
+\toprule
+Model & Estimator (scikit-learn {{ver_scikit_learn}}) & Settings & Seed \\
+\midrule
+LR & \texttt{Pipeline(StandardScaler, LogisticRegression)} & C = {{cfg_lr_C}}, max\_iter = {{cfg_lr_iter}}; other settings default (L2 penalty, lbfgs solver, which is deterministic) & --- \\
+RF & \texttt{RandomForestClassifier} & n\_estimators = {{cfg_rf_trees}}, min\_samples\_leaf = {{cfg_rf_leaf}}, n\_jobs = $-1$; other settings default & {{cfg_seed}} \\
+GB & \texttt{HistGradientBoostingClassifier} & learning\_rate = {{cfg_gb_lr}}, max\_iter = {{cfg_gb_iter}}, l2\_regularization = {{cfg_gb_l2}}, early\_stopping = False; other settings default & {{cfg_seed}} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Each model is trained from scratch in every fold on the fold's training rows (Table~\ref{tab:models}); scores are \texttt{predict\_proba[:, 1]}. RF probabilities were not bit-identical between two training runs on the same machine (a few validation scores differed), so all reported results use one saved score file, which is included in the repository (release v1.0.0). Software: Python {{ver_python}}, NumPy {{ver_numpy}}, pandas {{ver_pandas}}, scikit-learn {{ver_scikit_learn}}, SciPy {{ver_scipy}}, Matplotlib {{ver_matplotlib}}.
+
+\section{Supplementary Methodology}\label{app:method}
+\setcounter{table}{0}
+
+\textbf{Literature search.} The supplementary searches of 14 December 2026 used web search, Crossref, Semantic Scholar and Europe PMC, with terms on threshold selection, calibration under class imbalance, investigation and false-decline costs. A web search on 19 December 2026 for peer-reviewed work from 2023 onward (cost-sensitive fraud detection and decision thresholds; alert capacity and workload constraints; calibration under prevalence shift; false positives and customer friction) added two studies~\cite{crella2024,alves2024}, checked against their repository or preprint records and abstracts; the publisher page of~\cite{crella2024} was not accessible.
+
+\textbf{Costs per transaction.} With flag $f$, label $y$ and amount $A$, each outcome is costed as in Table~\ref{tab:costs}; the total for a rule is the sum over all test transactions of the four windows.
+
+\begin{table}[!t]
+\centering\footnotesize
+\caption{Cost of each outcome.}
+\label{tab:costs}
+\begin{tabular}{ll}
+\toprule
+Outcome & Cost \\
+\midrule
+Flagged fraud (TP) & $c_r + (1-e)\lambda A$ \\
+Flagged legitimate (FP) & $c_r + c_f$ \\
+Missed fraud (FN) & $\lambda A$ \\
+Passed legitimate (TN) & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Notation and policy names.} $p$: raw model score; $q$: Platt-calibrated score; $A$: amount; $c_r$: review cost per alert; $c_f$: friction cost per false alarm; $\lambda$: fraud-loss multiplier, the cost of a missed fraud as a multiple of its amount ($<1$: recovery; $>1$: handling costs); $e$: share of a flagged fraud's loss that the alert prevents (prevention effectiveness). Passing a transaction costs $q\lambda A$ in expectation and flagging it costs $c_r + (1-q)c_f + q(1-e)\lambda A$, so flagging is worthwhile when its expected net benefit is positive:
+\begin{align}
+\mathrm{NB} &= q\,e\,\lambda A - c_r - (1-q)\,c_f > 0 \nonumber\\
+&\Leftrightarrow\; q > t(A) = \frac{c_r + c_f}{e\lambda A + c_f}.
+\label{eq:nbformal}
+\end{align}
+With $e=\lambda=1$ this is rule~\eqref{eq:nb} of the main text. It is Elkan's~\cite{elkan2001} rule for a cost matrix in which a true positive also costs $c_r$. Replacing $A$ by the mean fraud amount of the training data, $\bar{A}$, gives one global threshold,
+\begin{equation}
+t^{*} = \frac{c_r + c_f}{e\lambda\bar{A} + c_f},
+\label{eq:tstar}
+\end{equation}
+which trades the per-transaction optimum for one cut-off that does not depend on each amount. In the main text, the \emph{cost-derived threshold} is Elkan's global threshold $t^{*}$ on calibrated scores, the \emph{transaction-value rule} is the amount-dependent rule~\eqref{eq:nbformal} on calibrated scores (an example-dependent Bayes minimum-risk rule~\cite{correabahnsen2013,hoppner2022}; ``amount rule''), and the \emph{searched cost threshold} is the empirical cost-minimising threshold~\cite{sheng2006}. The global and conventional thresholds flag scores $\geq$ threshold; the amount rule uses the strict inequality. Both cost-derived rules assume calibrated scores and equal review effort per alert. Cost and F1 searches use raw scores $p$; the calibrator is fitted on the same validation window, but no rule uses that window for both.
+
+\textbf{Rules} ($p$: raw score; $q$: Platt-calibrated score). (1)~Default: flag if $p \geq {{cfg_default}}$. (2)~F1: on validation, choose the grid value $t$ that maximises F1 of $p \geq t$; flag test rows with $p \geq t$. (3)~Cost search: on validation, choose the grid value with the lowest total cost of $p \geq t$; flag test rows with $p \geq t$. (4)~Amount rule, raw: flag if $p\,e\,\lambda A > c_r + (1-p)\,c_f$. (5)~Amount rule, calibrated: as (4) with $q$. (6)~Elkan \tstar{}: flag if $q \geq (c_r + c_f)/(e\lambda\bar{A} + c_f)$, with $\bar{A}$ the mean amount of training frauds.
+
+\textbf{Grid.} The union of {{cfg_grid_lo}}--0.05 in steps of 0.001 and 0.05--{{cfg_grid_hi}} in steps of 0.01 (\texttt{np.linspace}); the shared value 0.05 appears once, giving {{cfg_grid_n}} values. Ties in a grid search are broken by the lowest threshold (first minimum or maximum).
+
+\textbf{Platt scaling.} Per fold and model, a logistic regression (\texttt{C} = {{cfg_platt_C}}, \texttt{max\_iter} = {{cfg_platt_iter}}) is fitted on validation rows with input $\mathrm{logit}(p)$, where $p$ is clipped to [{{cfg_clip}}, 1 $-$ {{cfg_clip}}]; $q$ is its predicted probability. All twelve fitted slopes are positive (Table~\ref{tab:folds}). The complete transformation, clipping included, is therefore non-decreasing, and strictly increasing on the unclipped interval: it preserves the ordering of raw scores except that distinct scores below {{cfg_clip}} (or above 1 $-$ {{cfg_clip}}) become tied. Such ties occur for LR and GB, whose scores below {{cfg_clip}} are not all equal. They affect no reported result: every clipped test row has $q\lambda A$ of at most EUR {{clip_qa_max}}, far below $c_r$, and across all folds, models, decision rules and capacity settings {{clip_flagged}} clipped rows were flagged.
+
+\textbf{Boundary cases.} If the denominator of $t(A)$ is positive and $t(A) \geq 1$, no transaction is flagged under the strict inequality; if it is zero ($A=0$ and $c_f=0$, which occurs in the scenarios with $c_f=0$), $t(A)$ is undefined. Rules (4) and (5) are evaluated in product form and never divide: with $A=0$ the left side is 0 and the right side is at least $c_r>0$, so nothing is flagged. A tie $q = t^{*}$ would be flagged by rule (6); with continuous Platt outputs such ties are not expected.
+
+\textbf{Paired bootstrap.} For two rules A and B, the per-transaction cost difference is computed on the fixed test predictions. Within each of the four test windows, transactions are resampled with replacement to the window's size; the resampled differences are summed over windows; this is repeated {{cfg_boot_reps}} times and the 2.5th and 97.5th percentiles are reported. A fresh random generator with seed {{cfg_boot_seed}} is used for every comparison and model. Because rows with zero difference add nothing, the implementation draws the number of non-zero rows per window from a binomial distribution and samples those rows uniformly, which is equivalent to the full row bootstrap. Resampling is not stratified by class, so the number of frauds varies between resamples. Models, calibrators and thresholds are held fixed, and transactions are treated as independent, ignoring temporal dependence and repeated cards.
+
+\textbf{Comparison family.} {{n_boot_comparisons}} rule comparisons (seven per model: \tstar{} $-$ default, \tstar{} $-$ cost search, \tstar{} $-$ F1, cost search $-$ default, cost search $-$ F1, amount rule (cal.) $-$ cost search, amount rule (cal.) $-$ amount rule (raw)) and {{n_abl_ci}} raw-versus-calibrated contrasts (five rules per model). All are reported in Supplementary Tables S2--S3; their bootstrap intervals are not adjusted for multiplicity.
+
+\textbf{Exploratory sensitivity analyses.} Added after the main results; their design was recorded, dated, before computation (\texttt{docs/analysis\_plan.md} in the repository). \emph{Permutation test:} for each of the {{n_comp_family}} comparisons, the sign of every per-row difference is flipped with probability 1/2 ({{perm_reps}} permutations, seed {{perm_seed}}); $p = (1 + \#\{|S^{*}| \geq |S|\})/(1 + B)$ for the pooled sum $S$. This tests exchangeability of the two rules' costs per row and assumes independent rows. Holm's step-down procedure controls the family-wise error rate at 5\% over all {{n_comp_family}}. \emph{Block bootstrap:} within each test window, rows in time order are resampled in circular blocks whose length in rows equals {{block_min_lo}} or {{block_min_hi}} minutes at the window's average transaction rate ({{block10_nmin}}--{{block10_nmax}} and {{block30_nmin}}--{{block30_nmax}} blocks per window; {{boot_reps}} resamples, seed {{block_seed}}); without card identifiers, dependence through repeated cards is not addressed. \emph{Hybrid rule:} flags the union of the calibrated amount rule and \tstar{} under the reference costs; paired bootstrap as above. Results: Supplementary Tables S10--S11. \emph{Shared validation window:} no split-window experiment was run, because no single rule uses the window for both calibration and threshold selection, and halving windows with {{val_frauds_min}}--{{val_frauds_max}} frauds would make threshold selection less reliable.
+
+\textbf{Validation resampling.} Each validation window is resampled {{cfg_stab_reps}} times with replacement (seed {{cfg_stab_seed}}; implemented as integer row weights). Per resample, the F1 and cost-search thresholds are re-selected on the weighted validation data, the Platt calibrator is refitted with the weights, and the plateau threshold (median of grid values whose validation cost is within {{cfg_plateau}} of the minimum) is recomputed. The trained models and $\bar{A}$, hence \tstar{}, are held fixed. Each selection is evaluated on the unchanged test window.
+
+\textbf{Calibration statistics} (pooled test predictions). Brier score = mean $(p-y)^2$; the reference forecast for each test row is its fold's training fraud rate; skill = 1 $-$ Brier / reference Brier. Calibration slope: coefficient of a logistic regression of $y$ on $\mathrm{logit}(p)$; calibration intercept: the $a$ solving $\sum(y - \sigma(a + \mathrm{logit}\,p)) = 0$, i.e.\ $\mathrm{logit}(p)$ as an offset. Logits use the clipping above; for raw RF scores, {{rf_zero_share}} of which are exactly 0, the two statistics depend on the clipping and are not interpreted. Reliability bins (Supplementary Table S1) have edges {{cfg_bins}}.
+
+\textbf{Scenarios and regret.} $c_f$ of {{cfg_friction}} EUR $\times$ $\lambda$ of {{cfg_share}}: {{n_scen}} scenarios per model, {{n_scen_all}} in total, with $c_r$ and $e$ at base values; review cost of {{cfg_review}} EUR (RF only); effectiveness $e$ of {{cfg_effects}}. In each scenario the default and F1 thresholds are unchanged, cost search is re-run on validation, and rules (4)--(6) use the scenario's costs. Regret (\%) = 100 $\times$ (rule cost $-$ cheapest of the six rules' costs) / cheapest; the default is in the reference set; averages give each scenario equal weight; reductions in estimated cost are medians over all scenarios; a rule tied with the minimum would count as cheapest (no ties occurred).
+
+\textbf{Capacity.} Budget per test window = share $\times$ alerts of the basis rule on the preceding validation window, rounded to an integer; shares {{cfg_budget}}. Table~\ref{tab:capacity} and Supplementary Table S7 report the budget summed over the four windows. Transactions in the window are sorted (stable) by $p$, by $q\lambda A$, or by NB $= q\lambda A - c_r - (1-q)\,c_f$; the top budget rows are flagged, and for NB only rows with NB $>0$. Probability ranking uses raw $p$. Because each calibrator is non-decreasing, ordering by $q$ could differ only among clipped scores; in {{clip_cap_same}} of {{clip_cap_n}} window-level capacity settings both orders selected the same alerts.
+
+\textbf{Fixed-policy break-even.} For rules A (default) and B (\tstar{}), with flags fixed at the reference scenario: $c_f^{*} = [(\text{missed cost}_A - \text{missed cost}_B) - (\text{review cost}_B - \text{review cost}_A)] / (\mathrm{FP}_B - \mathrm{FP}_A)$ (Table~\ref{tab:breakeven}).
+
+\textbf{Perspective of the cost function.} The total is a simplified aggregate decision cost, not a measured profit-and-loss account of a particular bank. Its components fall on different parties: fraud losses on issuers, merchants or cardholders depending on liability; review cost on the fraud team; friction on customers, merchants and the issuer's revenue. A lower total therefore does not mean that every stakeholder gains or that the organisation setting the threshold receives the whole benefit. An organisation applying the framework must decide which costs belong in its objective, avoid counting transfers between parties twice, and still consider customer harms that do not reach its own accounts. Table~\ref{tab:stakeholders} maps each cost component to the parties who typically bear it.
+
+\textbf{Statistical terms used in the main text.} ``95\% uncertainty range'': paired percentile bootstrap interval below. ``Second, stricter test'': sign-flip permutation test. ``Correcting for the number of comparisons'': Holm's step-down adjustment over the {{n_comp_family}} comparisons. ``Transactions that cluster in time'': moving-block bootstrap. ``PR-AUC'': area under the precision--recall curve, averaged over windows. ``Additional cost compared with the cheapest policy'': regret, defined under \emph{Scenarios and regret} below.
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Stakeholder--cost mapping (qualitative). The data support no empirical split of costs between parties, so no amounts are attached.}
+\label{tab:stakeholders}
+\begin{tabular}{L{3.9cm}L{4.6cm}L{2.0cm}L{5.7cm}}
+\toprule
+Cost or effect & Typically borne by & In the model as & Note \\
+\midrule
+Fraud loss after an undetected fraud & Issuer, merchant or cardholder, depending on liability and chargeback rules & $\lambda A$ & Shares vary by country and channel~\cite{ebaecb2025}; not observed here \\
+Investigation of an alert & Issuer or processor fraud team (analysts' workload) & $c_r$ & Literature assumption \\
+Customer-facing intervention after a false alarm & Cardholder (inconvenience, delayed access to funds) & Part of $c_f$ & Customer harm, may not reach the organisation's accounts \\
+Lost sale and lost interchange after a false decline & Merchant; issuer and network & Part of $c_f$ & A lost sale for one party can be a transfer for another; avoid double counting \\
+Attrition after a false alarm & Issuer, merchant & Part of $c_f$ & Not observed \\
+Fraud not prevented although flagged & As for fraud loss & $(1-e)\lambda A$ & Scenario parameter \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Supplementary Results}\label{app:results}
+\setcounter{table}{0}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Cost difference between policies A and B on the four test windows (EUR) with 95\% uncertainty range (test transactions resampled within each window) and the number of windows in which A was cheaper. Negative = A cheaper. Bold: range excludes zero. Ranges are not corrected for the number of comparisons.}
+\label{tab:uncertainty}
+{{table:uncertainty}}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Calibration on the pooled test windows (intercept and slope: calibration intercept and slope; ideal 0 and 1) and cost of the two probability-based rules on raw versus Platt-calibrated scores (EUR, with 95\% bootstrap interval of the difference). \textsuperscript{1}{{rf_zero_share}} of raw RF scores are exactly 0, so the logit-based intercept and slope depend on the clipping constant and are not interpretable.}
+\label{tab:calibration}
+{{table:calibration}}
+\end{table*}
+
+
+Table~\ref{tab:uncertainty} and the paragraph below give the statistical comparisons summarised in Section IV-C, Tables~\ref{tab:folds}--\ref{tab:confusion} the per-fold quantities and outcomes behind Table~\ref{tab:main}, Table~\ref{tab:calibration} and Fig.~\ref{fig:stability} the calibration and threshold-stability evidence summarised in Sections IV-A and IV-C, Table~\ref{tab:calstats} further calibration statistics, Tables~\ref{tab:robcounts} and~\ref{tab:robregret} the counts and additional-cost details behind Table~\ref{tab:robustness}, Table~\ref{tab:breakeven} the break-even calculation and Table~\ref{tab:bands} the amount-band counts used in the responsibility discussion (Section~\ref{sec:responsibility}). Short policy labels in the tables: Default 0.5; F1-tuned; Searched cost; Value rule (transaction-value rule; ``raw'': on uncalibrated scores); Cost-derived (cost-derived threshold $t^{*}$). Rounded values may not add up exactly; computations use unrounded costs. Further tables (reliability bins, every raw-versus-calibrated contrast, all paired comparisons, all {{n_scen_all}} model--scenario results, review-cost and effectiveness sensitivity, both alert-budget bases, full amount-band counts, the exploratory inference sensitivity and hybrid rule) are provided as Supplementary Tables S1--S11 in the repository, release v1.0.0 (\texttt{report/Supplementary\_Tables.pdf}; Markdown version \texttt{results/supplementary\_tables.md}).
+
+\textbf{Calibration and decisions.} Brier skill scores of {{bss_min}}--{{bss_max}} show that all models beat a constant forecast (Table~\ref{tab:calibration}). Platt scaling brought the calibration slope close to 1 but did not improve every model: LR's Brier skill fell from {{bss_lr_raw}} to {{bss_lr_cal}}, and all intercepts after Platt scaling were negative, consistent with calibrators carrying forward outdated prevalence, although other forms of shift may contribute. For the search-based rules calibration changed cost by at most EUR {{abl_search_max_abs}}, as expected for a monotone transformation. For $t^{*}$ it changed RF cost by EUR {{abl_rf_elkan}} {{abl_rf_elkan_ci}}, and LR and GB cost by {{abl_lr_elkan}} {{abl_lr_elkan_ci}} and {{abl_gb_elkan}} {{abl_gb_elkan_ci}}. The calibrated amount rule was cheapest for LR but expensive for RF: {{band_amt_top_fa}} of its {{band_amt_fa_total}} false alarms fell on the {{band_top_n}} legitimate transactions of at least EUR 1,000. Calibrated RF scores in the 1--5\% bin, where the rule acts on large amounts, averaged {{rel_rf_pred}} against an observed {{rel_rf_obs}}; with {{rel_rf_frauds}} frauds among {{rel_rf_n}} transactions this suggests, but does not establish, overestimation (Supplementary Table S1).
+
+\textbf{Threshold instability (Section IV-C).} Across windows, cost search selected thresholds from {{search_lr_min}} to {{search_lr_max}} (LR), {{search_rf_min}} to {{search_rf_max}} (RF) and {{search_gb_min}} to {{search_gb_max}} (GB). When the recent data were resampled ({{stab_reps}} resamples), the LR threshold in the window with 24 frauds ranged from {{st_lr_f2_p10}} to {{st_lr_f2_p90}}, where these values are the 10th and 90th percentiles of the selected thresholds. Taking the median threshold of the near-optimal region (within 5\% of the minimum validation cost) instead did not help (mean test cost LR EUR {{st_lr_plateau_mean}} vs {{st_lr_cost_mean}}; RF EUR {{st_rf_plateau_mean}} vs {{st_rf_cost_mean}}).
+
+\textbf{Statistical detail for Section IV-C.} With paired sign-flip permutation p-values (the chance of a difference at least as large if both policies cost the same), the reduction of the cost-derived threshold against the default was significant for LR before adjustment ($p={{perm_lr_td}}$) but not after Holm adjustment over all {{n_comp_family}} comparisons ($p={{holm_lr_td}}$); for RF it was not significant even unadjusted ($p={{perm_rf_td}}$), although its bootstrap interval excluded zero (per window: {{bs_rf_el_folds}} EUR). This is the only comparison on which the two methods disagree: the permutation null assumes per-row differences symmetric about zero, whereas the percentile bootstrap is approximate when the sum depends on a few large differences. Only {{n_holm_reject}} comparisons remained significant after adjustment, each showing a policy to be more costly: {{holm_list}}. Moving-block resampling with blocks of {{block_min_lo}} or {{block_min_hi}} minutes left the same {{n_excl_row}} intervals excluding zero (RF cost-derived $-$ default: {{block30_rf_td_ci}} with 30-minute blocks), although {{block30_nmin}}--{{block30_nmax}} blocks per window give little information about longer dependence. All p-values: Supplementary Table S10.
+
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{../results/figures/figure_validation_resampling.pdf}
+\caption{Validation resampling: pooled test cost when thresholds are re-selected and the calibrator refitted on each of {{stab_reps}} resamples (the cost-derived threshold $t^{*}$ itself is fixed).}
+\label{fig:stability}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Per-fold quantities derived without test labels: training fraud mean $\bar{A}$, $t^{*}$ (base costs), training fraud rate, thresholds selected on validation (F1 / cost search) and Platt intercept $a$ / slope $b$.}
+\label{tab:folds}
+{{table:app_folds}}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Per-fold outcomes, TP/FP/FN $\cdot$ total cost (EUR), base costs; the pooled column equals Table~\ref{tab:main}.}
+\label{tab:confusion}
+{{table:app_confusion}}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Calibration statistics on the pooled test windows. \textsuperscript{1}{{rf_zero_share}} of raw RF scores are exactly 0, so the logit-based intercept and slope depend on the clipping constant and are not interpretable (as in Table~\ref{tab:calibration}).}
+\label{tab:calstats}
+{{table:app_calibration}}
+\end{table*}
+
+\begin{table*}[!t]
+\footnotesize
+\begin{minipage}[t]{0.49\textwidth}\centering
+\caption{Counts behind Table~\ref{tab:robustness}: scenarios in which the rule beat the default / was the cheapest of the six rules.}
+\label{tab:robcounts}
+\setlength{\tabcolsep}{2pt}
+{{table:app_robust_counts}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+\caption{Fixed-policy break-even friction, $t^{*}$ against the default (changes from default to $t^{*}$).}
+\label{tab:breakeven}
+\setlength{\tabcolsep}{3pt}
+{{table:app_breakeven}}
+\end{minipage}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{Additional cost compared with the cheapest policy (regret, \%) behind Table~\ref{tab:robustness}: mean over all scenarios (as in Table~\ref{tab:robustness}), maximum, and mean by model.}
+\label{tab:robregret}
+\setlength{\tabcolsep}{2pt}
+{{table:app_robust_regret}}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\footnotesize
+\caption{False alarms and flagged frauds in the amount bands used in the responsibility discussion ($A$: transaction amount in EUR), pooled test windows: {{band_top_n}} legitimate transactions of at least EUR 1,000, {{band_small_frauds}} frauds below EUR 10 and {{test_frauds}} frauds in all.}
+\label{tab:bands}
+{{table:app_bands_key}}
+\end{table*}
+
+\end{document}

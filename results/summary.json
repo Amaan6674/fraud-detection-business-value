@@ -1,0 +1,210 @@
+{
+  "dataset": {
+    "rows": 284807,
+    "frauds": 492,
+    "test_rows": 113923,
+    "test_frauds": 132,
+    "test_fraud_value_eur": 19960.35,
+    "mean_legit_amount_eur": 88.29102242231328,
+    "mean_fraud_amount_eur": 122.21132113821139
+  },
+  "folds": [
+    {
+      "val_frauds": 91,
+      "test_frauds": 24,
+      "test_fraud_value_eur": 5393.7699999999995,
+      "mean_train_fraud_amount_eur": 117.05453531598512
+    },
+    {
+      "val_frauds": 24,
+      "test_frauds": 33,
+      "test_fraud_value_eur": 6837.32,
+      "mean_train_fraud_amount_eur": 111.57672222222222
+    },
+    {
+      "val_frauds": 33,
+      "test_frauds": 53,
+      "test_fraud_value_eur": 5240.4000000000015,
+      "mean_train_fraud_amount_eur": 118.64945312499998
+    },
+    {
+      "val_frauds": 53,
+      "test_frauds": 22,
+      "test_fraud_value_eur": 2488.86,
+      "mean_train_fraud_amount_eur": 125.65637889688252
+    }
+  ],
+  "thresholds": {
+    "lr": {
+      "f1": [
+        0.14,
+        0.09,
+        0.1,
+        0.1
+      ],
+      "cost": [
+        0.14,
+        0.5800000000000001,
+        0.1,
+        0.027000000000000003
+      ],
+      "theory_cal": [
+        0.09838295003726118,
+        0.10281573455444916,
+        0.09716325795691176,
+        0.09214457957411436
+      ]
+    },
+    "rf": {
+      "f1": [
+        0.26,
+        0.39,
+        0.32,
+        0.28
+      ],
+      "cost": [
+        0.45,
+        0.046,
+        0.16999999999999998,
+        0.28
+      ],
+      "theory_cal": [
+        0.09838295003726118,
+        0.10281573455444916,
+        0.09716325795691176,
+        0.09214457957411436
+      ]
+    },
+    "gb": {
+      "f1": [
+        0.45,
+        0.8400000000000001,
+        0.41,
+        0.08
+      ],
+      "cost": [
+        0.060000000000000005,
+        0.42,
+        0.028,
+        0.008
+      ],
+      "theory_cal": [
+        0.09838295003726118,
+        0.10281573455444916,
+        0.09716325795691176,
+        0.09214457957411436
+      ]
+    }
+  },
+  "best_model": "rf",
+  "best_model_label": "Random forest",
+  "bootstrap": {
+    "lr": {
+      "cost-default": {
+        "observed": -1482.38,
+        "ci_low": -4111.8215,
+        "median": -1415.5349999999999,
+        "ci_high": 183.95999999999927
+      },
+      "cost-f1": {
+        "observed": 3260.1699999999996,
+        "ci_low": 880.5070000000001,
+        "median": 3056.035,
+        "ci_high": 6726.0602499999995
+      },
+      "bayes_cal-cost": {
+        "observed": -3879.5199999999995,
+        "ci_low": -7544.07625,
+        "median": -3815.1099999999997,
+        "ci_high": -1043.97925
+      },
+      "bayes_cal-bayes_raw": {
+        "observed": -617.7,
+        "ci_low": -2297.47525,
+        "median": -565.9100000000001,
+        "ci_high": 374.7394999999999
+      },
+      "theory_cal-default": {
+        "observed": -4484.759999999999,
+        "ci_low": -8708.178750000001,
+        "median": -4338.74,
+        "ci_high": -1107.1817500000018
+      }
+    },
+    "rf": {
+      "cost-default": {
+        "observed": -2282.0899999999997,
+        "ci_low": -5363.49425,
+        "median": -2087.24,
+        "ci_high": 212.65274999999858
+      },
+      "cost-f1": {
+        "observed": -788.17,
+        "ci_low": -2971.79225,
+        "median": -675.5649999999999,
+        "ci_high": 680.7664999999998
+      },
+      "bayes_cal-cost": {
+        "observed": 1344.11,
+        "ci_low": 977.4245000000001,
+        "median": 1345.8999999999999,
+        "ci_high": 1711.5687499999995
+      },
+      "bayes_cal-bayes_raw": {
+        "observed": -75.99000000000001,
+        "ci_low": -1650.0625,
+        "median": -131.03499999999997,
+        "ci_high": 2146.23225
+      },
+      "theory_cal-default": {
+        "observed": -2543.0899999999997,
+        "ci_low": -5605.945000000001,
+        "median": -2428.84,
+        "ci_high": -59.80750000000048
+      }
+    },
+    "gb": {
+      "cost-default": {
+        "observed": 296.98,
+        "ci_low": 147.8,
+        "median": 298.65999999999997,
+        "ci_high": 437.6144999999994
+      },
+      "cost-f1": {
+        "observed": 268.58,
+        "ci_low": 122.50200000000001,
+        "median": 273.8,
+        "ci_high": 411.06
+      },
+      "bayes_cal-cost": {
+        "observed": -622.64,
+        "ci_low": -2304.90325,
+        "median": -565.7449999999999,
+        "ci_high": 443.82275
+      },
+      "bayes_cal-bayes_raw": {
+        "observed": 43.30000000000007,
+        "ci_low": -1370.2999999999997,
+        "median": 80.70000000000005,
+        "ci_high": 812.6025
+      },
+      "theory_cal-default": {
+        "observed": -50.109999999999985,
+        "ci_low": -805.8905,
+        "median": -15.369999999999976,
+        "ci_high": 382.0954999999999
+      }
+    }
+  },
+  "figure1": {
+    "model": "rf",
+    "default_total_eur": 10362.61,
+    "min_total_eur": 7603.27,
+    "min_threshold": 0.19,
+    "band": [
+      0.046,
+      0.45
+    ]
+  },
+  "threshold_grid_size": 144
+}

@@ -1,0 +1,19 @@
+data: 284,807 rows, 492 frauds, 30 features
+fold 1: train 142,403 (269 fraud) | val 28,481 (91) | test 28,480 (24)
+fold 2: train 170,884 (360 fraud) | val 28,480 (24) | test 28,481 (33)
+fold 3: train 199,364 (384 fraud) | val 28,481 (33) | test 28,481 (53)
+fold 4: train 227,845 (417 fraud) | val 28,481 (53) | test 28,481 (22)
+folds match the expected design
+  fold 1 lr: 0s
+  fold 1 rf: 96s
+  fold 1 gb: 48s
+  fold 2 lr: 0s
+  fold 2 rf: 92s
+  fold 2 gb: 27s
+  fold 3 lr: 0s
+  fold 3 rf: 115s
+  fold 3 gb: 20s
+  fold 4 lr: 0s
+  fold 4 rf: 100s
+  fold 4 gb: 22s
+saved results/predictions.npz in 522s
