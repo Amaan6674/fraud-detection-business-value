@@ -8,7 +8,7 @@ module *Business Value and Responsibility in Data Science*.
 - Paper: [`report/Amaan_Shaikh_Fraud_Detection_Report.pdf`](report/Amaan_Shaikh_Fraud_Detection_Report.pdf)
 - Supplementary Tables S1–S11: [`report/Supplementary_Tables.pdf`](report/Supplementary_Tables.pdf)
   (Markdown: [`results/supplementary_tables.md`](results/supplementary_tables.md))
-- Release corresponding to the submitted paper: [**v1.0.0**](https://github.com/Amaan6674/fraud-detection-business-value/releases/tag/v1.0.0)
+- Repository: <https://github.com/Amaan6674/fraud-detection-business-value>
 
 > All money amounts in this repository are **estimated** costs under stated assumptions,
 > calculated on two days of public 2013 data. They are not realised savings, are not
@@ -265,7 +265,7 @@ If you use this code or its results, please cite the paper and this repository
   howpublished = {MSc research paper, Business Value and Responsibility in Data Science,
                   Berliner Hochschule f{\"u}r Technik (BHT), Berlin},
   year         = {2026},
-  note         = {Code and data: https://github.com/Amaan6674/fraud-detection-business-value, release v1.0.0}
+  note         = {Code and data: https://github.com/Amaan6674/fraud-detection-business-value}
 }
 ```
 
